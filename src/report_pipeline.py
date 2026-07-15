@@ -15,6 +15,7 @@ from config import DATA_DIR, OUTPUT_DIR, load_settings
 from moex import load_moex_portfolio
 from report_docx import build_docx_report
 from report_pptx import build_pptx_report
+from report_xlsx import build_xlsx_report
 
 PORTFOLIO_FILE = DATA_DIR / "portfolio.json"
 SETTINGS_FILE = DATA_DIR / "settings.json"
@@ -86,6 +87,7 @@ def run_analysis(portfolio: list[dict], date_from: dt.date,
     report_dir.mkdir(parents=True, exist_ok=True)
     build_pptx_report(analytics, summary, report_dir / "report.pptx")
     build_docx_report(analytics, summary, report_dir / "report.docx")
+    build_xlsx_report(analytics, summary, report_dir / "report.xlsx")
 
     result = {
         "id": stamp,
@@ -106,7 +108,8 @@ def run_analysis(portfolio: list[dict], date_from: dt.date,
         },
         "skipped": skipped,
         "files": [f"/api/reports/{stamp}/report.pptx",
-                  f"/api/reports/{stamp}/report.docx"],
+                  f"/api/reports/{stamp}/report.docx",
+                  f"/api/reports/{stamp}/report.xlsx"],
     }
     (report_dir / "result.json").write_text(
         json.dumps(result, ensure_ascii=False, indent=2))

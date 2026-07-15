@@ -31,7 +31,7 @@ from report_pipeline import (
 from telegram_bot import TelegramError, detect_chat_id, send_report, send_test
 
 REPORT_ID_RE = re.compile(r"^\d{4}-\d{2}-\d{2}_\d{6}$")
-REPORT_FILES = {"report.pptx", "report.docx"}
+REPORT_FILES = {"report.pptx", "report.docx", "report.xlsx"}
 MAX_PERIOD_DAYS = 366
 
 PLIST_LABEL = "com.bond-report.weekly"

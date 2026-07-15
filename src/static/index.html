@@ -304,6 +304,7 @@ function renderAnalysis(d) {
     <div class="downloads">
       <a class="btn" href="${d.files[0]}"><button>Скачать PowerPoint</button></a>
       <a class="btn" href="${d.files[1]}"><button>Скачать Word</button></a>
+      <a class="btn" href="${d.files[2]}"><button>Скачать Excel</button></a>
       <button onclick="sendToTg('${esc(d.id)}', this)">Отправить в Telegram</button>
     </div>
     <p class="muted">Аналитическая заметка, не инвестиционная рекомендация.</p>`;
@@ -330,7 +331,7 @@ async function loadArchive() {
         <span class="muted"> · ${esc(r.compare_from || "")} → ${esc(r.date_till || "")} · ${r.bonds_total} бумаг</span><br>
         <span class="muted">${esc(r.week_summary)}</span></span>
       <span class="links">
-        <a href="${r.files[0]}">PPTX</a><a href="${r.files[1]}">DOCX</a>
+        <a href="${r.files[0]}">PPTX</a><a href="${r.files[1]}">DOCX</a>${r.files[2] ? `<a href="${r.files[2]}">XLSX</a>` : ""}
       </span>
     </div>`).join("")
     : `<span class="muted">пока нет ни одного отчёта</span>`;

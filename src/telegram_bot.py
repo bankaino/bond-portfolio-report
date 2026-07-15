@@ -67,7 +67,7 @@ def format_summary(result: dict) -> str:
 
 def send_report(token: str, chat_id: str, result: dict, report_dir) -> None:
     _call(token, "sendMessage", chat_id=chat_id, text=format_summary(result))
-    for filename in ("report.pptx", "report.docx"):
+    for filename in ("report.pptx", "report.docx", "report.xlsx"):
         path = report_dir / filename
         if not path.exists():
             continue

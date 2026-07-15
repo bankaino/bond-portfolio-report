@@ -16,6 +16,11 @@ from config import Settings
 MAX_ATTEMPTS = 4
 DEFAULT_RETRY_DELAY_S = 30
 
+
+class TransientLLMError(Exception):
+    """Provider hiccup worth retrying: OpenRouter can return an error payload
+    with HTTP 200 (no `choices` in the body) when an upstream provider fails."""
+
 SYSTEM_PROMPT = """\
 Ты — ассистент аналитика по облигациям. Твоя задача — кратко и по делу
 резюмировать изменения в портфеле за неделю для еженедельного отчёта.
@@ -140,13 +145,13 @@ def generate_summary(analytics_payload: dict, settings: Settings) -> AISummary:
     for attempt in range(1, MAX_ATTEMPTS + 1):
         try:
             return _request_summary(client, analytics_payload, settings)
-        except RateLimitError as e:
+        except (RateLimitError, TransientLLMError) as e:
             if attempt == MAX_ATTEMPTS:
                 raise RuntimeError(
                     f"Модель {settings.model} перегружена, попробуйте позже "
                     "или смените LLM_MODEL в .env"
                 ) from e
-            delay = _retry_delay(e)
+            delay = _retry_delay(e) if isinstance(e, RateLimitError) else 5
             print(f"    модель занята, повтор через {delay} c "
                   f"(попытка {attempt}/{MAX_ATTEMPTS})...")
             time.sleep(delay)
@@ -168,4 +173,7 @@ def _request_summary(client: OpenAI, analytics_payload: dict,
         ],
     )
 
+    if not response.choices:
+        error = (response.model_extra or {}).get("error")
+        raise TransientLLMError(f"Провайдер вернул ошибку вместо ответа: {error}")
     return AISummary.from_json(response.choices[0].message.content)

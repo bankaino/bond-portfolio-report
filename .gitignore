@@ -5,6 +5,10 @@
 output/*
 !output/.gitkeep
 
+# User state and local tooling
+data/portfolio.json
+.claude/
+
 # Python
 __pycache__/
 *.pyc

@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Портфель облигаций</title>
+<style>
+  :root {
+    --navy: #1f3b63; --gray: #5a6472; --light: #eef2f7;
+    --green: #1e7a46; --red: #b02e2e; --border: #d7dee8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+    margin: 0; background: #f7f9fc; color: var(--navy);
+  }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 24px 20px 60px; }
+  h1 { font-size: 24px; margin: 0; }
+  .muted { color: var(--gray); font-size: 13px; }
+  .topbar { display: flex; justify-content: space-between; align-items: center;
+            gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+  .card { background: #fff; border: 1px solid var(--border); border-radius: 12px;
+          padding: 16px 20px; margin-bottom: 16px; }
+  button {
+    font: inherit; border: 1px solid var(--border); background: #fff;
+    border-radius: 8px; padding: 8px 16px; cursor: pointer; color: var(--navy);
+  }
+  button:hover { background: var(--light); }
+  button.primary { background: var(--navy); color: #fff; border-color: var(--navy); }
+  button.primary:hover { background: #2a4d7f; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  input, select {
+    font: inherit; border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 12px; color: var(--navy); background: #fff;
+  }
+  input:focus, select:focus { outline: 2px solid #b5d0ef; }
+  #search { width: 100%; }
+  .results div { padding: 8px 12px; border-top: 1px solid var(--border);
+                 cursor: pointer; font-size: 14px; display: flex;
+                 justify-content: space-between; gap: 12px; }
+  .results div:hover { background: var(--light); }
+  .results span { color: var(--gray); font-size: 13px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { background: #e1f0e9; color: #14532d; border-radius: 8px;
+          padding: 6px 12px; font-size: 14px; display: inline-flex;
+          align-items: center; gap: 8px; }
+  .chip b { font-weight: 500; }
+  .chip button { border: none; background: none; padding: 0 2px; color: #14532d;
+                 font-size: 15px; line-height: 1; }
+  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+             gap: 12px; margin-bottom: 16px; }
+  .metric { background: var(--light); border-radius: 10px; padding: 14px 16px; }
+  .metric .label { font-size: 13px; color: var(--gray); }
+  .metric .value { font-size: 26px; font-weight: 600; margin-top: 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--gray); font-weight: 500; font-size: 13px; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .up { color: var(--green); font-weight: 600; }
+  .down { color: var(--red); font-weight: 600; }
+  .sig { background: #fff7ed; }
+  .status { padding: 10px 14px; border-radius: 8px; font-size: 14px;
+            margin-bottom: 16px; display: none; }
+  .status.info { display: block; background: #e8f0fb; color: #1d4e89; }
+  .status.error { display: block; background: #fdecec; color: var(--red); }
+  .summary p { margin: 8px 0; line-height: 1.55; font-size: 15px; }
+  .summary h3 { font-size: 14px; color: var(--gray); margin: 14px 0 4px;
+                font-weight: 600; text-transform: none; }
+  .summary li { margin: 4px 0; line-height: 1.5; font-size: 15px; }
+  .downloads { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+  a.btn { text-decoration: none; }
+  .archive-item { display: flex; justify-content: space-between; gap: 12px;
+                  padding: 10px 0; border-top: 1px solid var(--border);
+                  font-size: 14px; align-items: baseline; }
+  .archive-item .links a { margin-left: 10px; }
+  .period { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .hidden { display: none; }
+  h2 { font-size: 17px; margin: 0 0 10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div>
+      <h1>Портфель облигаций</h1>
+      <div class="muted">данные Мосбиржи (цены закрытия) · работает только на этом компьютере</div>
+    </div>
+    <div class="period">
+      <select id="period">
+        <option value="7" selected>Неделя</option>
+        <option value="30">Месяц</option>
+        <option value="custom">Свои даты</option>
+      </select>
+      <span id="customDates" class="hidden">
+        <input type="date" id="dateFrom"> — <input type="date" id="dateTill">
+      </span>
+      <button class="primary" id="analyzeBtn" onclick="analyze()">Провести анализ</button>
+    </div>
+  </div>
+
+  <div id="status" class="status"></div>
+
+  <div class="card">
+    <h2>Добавить бумагу</h2>
+    <input id="search" placeholder="Название или ISIN: офз, газпром, RU000A…" autocomplete="off">
+    <div class="results" id="results"></div>
+  </div>
+
+  <div class="card">
+    <h2>Мой портфель <span class="muted" id="pfCount"></span></h2>
+    <div class="chips" id="chips"><span class="muted">пока пусто — найди бумагу выше и добавь</span></div>
+  </div>
+
+  <div id="analysis" class="hidden">
+    <div class="metrics" id="metrics"></div>
+    <div class="card">
+      <h2>Бумаги за период <span class="muted" id="periodLabel"></span></h2>
+      <table id="bondsTable">
+        <thead><tr>
+          <th>Бумага</th><th>Листинг</th><th class="num">Цена</th>
+          <th class="num">Δ цены, %</th><th class="num">YTM, %</th>
+          <th class="num">Δ YTM, п.п.</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="muted" id="skipped" style="margin-top:8px"></div>
+    </div>
+    <div class="card summary" id="summaryCard"></div>
+  </div>
+
+  <div class="card">
+    <h2>Прошлые отчёты</h2>
+    <div id="archive"><span class="muted">пока нет ни одного отчёта</span></div>
+    <div class="downloads">
+      <button onclick="fetch('/api/open-folder', {method:'POST'})">Открыть папку отчётов в Finder</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmt = (v, digits = 2) => v === null || v === undefined ? "—" : Number(v).toFixed(digits);
+const signCls = v => v > 0 ? "up" : v < 0 ? "down" : "";
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function setStatus(kind, text) {
+  const el = $("status");
+  el.className = "status" + (kind ? " " + kind : "");
+  el.textContent = text || "";
+}
+
+$("period").onchange = () =>
+  $("customDates").classList.toggle("hidden", $("period").value !== "custom");
+
+let searchTimer;
+$("search").oninput = () => {
+  clearTimeout(searchTimer);
+  const q = $("search").value.trim();
+  if (q.length < 3) { $("results").innerHTML = ""; return; }
+  searchTimer = setTimeout(async () => {
+    const found = await (await fetch("/api/search?q=" + encodeURIComponent(q))).json();
+    $("results").innerHTML = found.map(b =>
+      `<div onclick="addBond('${esc(b.secid)}')">
+         <span><b>${esc(b.shortname)}</b> · ${esc(b.name)}</span>
+         <span>${esc(b.secid)} · + добавить</span>
+       </div>`).join("") ||
+      `<div><span class="muted">ничего не нашлось</span></div>`;
+  }, 350);
+};
+
+async function addBond(secid) {
+  $("results").innerHTML = ""; $("search").value = "";
+  renderPortfolio(await (await fetch("/api/portfolio", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({secid})})).json());
+}
+
+async function removeBond(secid) {
+  renderPortfolio(await (await fetch("/api/portfolio/" + secid,
+    {method: "DELETE"})).json());
+}
+
+function renderPortfolio(items) {
+  $("pfCount").textContent = items.length ? "· " + items.length + " шт." : "";
+  $("chips").innerHTML = items.length ? items.map(b =>
+    `<span class="chip"><b>${esc(b.shortname)}</b>
+       <button title="убрать" onclick="removeBond('${esc(b.secid)}')">×</button></span>`
+  ).join("") : `<span class="muted">пока пусто — найди бумагу выше и добавь</span>`;
+}
+
+async function analyze() {
+  const body = {};
+  if ($("period").value === "custom") {
+    if (!$("dateFrom").value || !$("dateTill").value)
+      return setStatus("error", "Укажи обе даты периода");
+    body.date_from = $("dateFrom").value;
+    body.date_till = $("dateTill").value;
+  } else {
+    body.days = Number($("period").value);
+  }
+  $("analyzeBtn").disabled = true;
+  setStatus("info", "Считаю: беру данные Мосбиржи, затем AI пишет резюме — обычно 15–40 секунд…");
+  try {
+    const resp = await fetch("/api/analyze", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(body)});
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.detail || "неизвестная ошибка");
+    renderAnalysis(data);
+    setStatus("", "");
+    loadArchive();
+  } catch (e) {
+    setStatus("error", "Не получилось: " + e.message);
+  } finally {
+    $("analyzeBtn").disabled = false;
+  }
+}
+
+function renderAnalysis(d) {
+  $("analysis").classList.remove("hidden");
+  const chg = d.avg_ytm_change_pp;
+  $("metrics").innerHTML = `
+    <div class="metric"><div class="label">Средняя YTM</div>
+      <div class="value">${fmt(d.avg_ytm)}%</div></div>
+    <div class="metric"><div class="label">Изменение YTM</div>
+      <div class="value ${chg > 0 ? "down" : "up"}">${chg > 0 ? "+" : ""}${fmt(chg)} п.п.</div></div>
+    <div class="metric"><div class="label">Средняя дюрация</div>
+      <div class="value">${fmt(d.avg_duration)} лет</div></div>
+    <div class="metric"><div class="label">Сильные движения</div>
+      <div class="value">${d.significant_count} из ${d.bonds_total}</div></div>`;
+  $("periodLabel").textContent = `· сравнение ${d.compare_from} → ${d.date_till}`;
+  $("bondsTable").querySelector("tbody").innerHTML = d.bonds
+    .slice().sort((a, b) => b.price_change_pct - a.price_change_pct)
+    .map(b => `
+      <tr class="${b.is_significant ? "sig" : ""}">
+        <td><b>${esc(b.ticker)}</b><br><span class="muted">${esc(b.issuer)}</span></td>
+        <td>${esc(b.rating)}</td>
+        <td class="num">${fmt(b.price)}</td>
+        <td class="num ${signCls(b.price_change_pct)}">${b.price_change_pct > 0 ? "+" : ""}${fmt(b.price_change_pct)}</td>
+        <td class="num">${fmt(b.ytm)}</td>
+        <td class="num">${b.ytm_change_pp > 0 ? "+" : ""}${fmt(b.ytm_change_pp)}</td>
+      </tr>`).join("");
+  $("skipped").textContent = d.skipped.length
+    ? "Без данных за период (пропущены): " + d.skipped.join(", ") : "";
+  const s = d.summary;
+  $("summaryCard").innerHTML = `
+    <h2>AI-резюме</h2>
+    <p>${esc(s.week_summary)}</p>
+    <h3>Ключевые движения</h3>
+    <ul>${s.key_movers.map(m => `<li><b>${esc(m.ticker)}:</b> ${esc(m.comment)}</li>`).join("")}</ul>
+    <h3>Риски</h3>
+    <ul>${s.risks.map(r => `<li>${esc(r)}</li>`).join("")}</ul>
+    <h3>Рекомендация</h3>
+    <p>${esc(s.recommendation)}</p>
+    <div class="downloads">
+      <a class="btn" href="${d.files[0]}"><button>Скачать PowerPoint</button></a>
+      <a class="btn" href="${d.files[1]}"><button>Скачать Word</button></a>
+    </div>
+    <p class="muted">Аналитическая заметка, не инвестиционная рекомендация.</p>`;
+}
+
+async function loadArchive() {
+  const items = await (await fetch("/api/reports")).json();
+  $("archive").innerHTML = items.length ? items.map(r => `
+    <div class="archive-item">
+      <span><b>${esc(r.created.replace("T", " "))}</b>
+        <span class="muted"> · ${esc(r.compare_from || "")} → ${esc(r.date_till || "")} · ${r.bonds_total} бумаг</span><br>
+        <span class="muted">${esc(r.week_summary)}</span></span>
+      <span class="links">
+        <a href="${r.files[0]}">PPTX</a><a href="${r.files[1]}">DOCX</a>
+      </span>
+    </div>`).join("")
+    : `<span class="muted">пока нет ни одного отчёта</span>`;
+}
+
+(async () => {
+  renderPortfolio(await (await fetch("/api/portfolio")).json());
+  loadArchive();
+})();
+</script>
+</body>
+</html>

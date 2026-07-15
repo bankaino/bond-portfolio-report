@@ -166,6 +166,15 @@ def _complete(client: OpenAI, model: str, schema: dict,
     return response.choices[0].message.content
 
 
+def _parse_json(raw, parser):
+    """Overloaded free models sometimes emit empty or broken content even with
+    json_schema enforced — treat that as a transient error, not a crash."""
+    try:
+        return parser(raw)
+    except (json.JSONDecodeError, ValueError, TypeError) as e:
+        raise TransientLLMError(f"Модель вернула невалидный JSON: {e}") from e
+
+
 def _request_summary(client: OpenAI, payload: dict, model: str,
                      corrections: list[str] | None = None) -> AISummary:
     messages = [
@@ -183,8 +192,8 @@ def _request_summary(client: OpenAI, payload: dict, model: str,
                        + "\nНапиши исправленное резюме, строго придерживаясь "
                          "переданных цифр.",
         })
-    return AISummary.from_json(
-        _complete(client, model, RESPONSE_SCHEMA, messages))
+    return _parse_json(_complete(client, model, RESPONSE_SCHEMA, messages),
+                       AISummary.from_json)
 
 
 def _request_verification(client: OpenAI, payload: dict, summary: AISummary,
@@ -195,8 +204,10 @@ def _request_verification(client: OpenAI, payload: dict, summary: AISummary,
         {"role": "system", "content": VERIFICATION_PROMPT},
         {"role": "user", "content": content},
     ])
-    data = json.loads(raw)
-    return {"ok": bool(data["ok"]), "issues": list(data["issues"])}
+    data = _parse_json(raw, json.loads)
+    if not isinstance(data, dict) or "ok" not in data:
+        raise TransientLLMError("Ответ контролёра не соответствует схеме")
+    return {"ok": bool(data["ok"]), "issues": list(data.get("issues") or [])}
 
 
 def generate_summary(analytics_payload: dict, settings: Settings) -> AISummary:

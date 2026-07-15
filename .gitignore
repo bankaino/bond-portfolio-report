@@ -5,8 +5,9 @@
 output/*
 !output/.gitkeep
 
-# User state and local tooling
+# User state and local tooling (settings.json contains the Telegram token)
 data/portfolio.json
+data/settings.json
 .claude/
 
 # Python

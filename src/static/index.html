@@ -16,9 +16,8 @@
   }
   .wrap { max-width: 880px; margin: 0 auto; padding: 24px 20px 60px; }
   h1 { font-size: 24px; margin: 0; }
+  h2 { font-size: 17px; margin: 0 0 10px; }
   .muted { color: var(--gray); font-size: 13px; }
-  .topbar { display: flex; justify-content: space-between; align-items: center;
-            gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
   .card { background: #fff; border: 1px solid var(--border); border-radius: 12px;
           padding: 16px 20px; margin-bottom: 16px; }
   button {
@@ -35,11 +34,11 @@
   }
   input:focus, select:focus { outline: 2px solid #b5d0ef; }
   #search { width: 100%; }
-  .results div { padding: 8px 12px; border-top: 1px solid var(--border);
-                 cursor: pointer; font-size: 14px; display: flex;
-                 justify-content: space-between; gap: 12px; }
-  .results div:hover { background: var(--light); }
-  .results span { color: var(--gray); font-size: 13px; }
+  .results .item { padding: 10px 12px; border-top: 1px solid var(--border);
+                   cursor: pointer; font-size: 14px; display: flex;
+                   justify-content: space-between; gap: 12px; align-items: center; }
+  .results .item:hover { background: var(--light); }
+  .results .add { color: var(--navy); font-weight: 600; white-space: nowrap; }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; }
   .chip { background: #e1f0e9; color: #14532d; border-radius: 8px;
           padding: 6px 12px; font-size: 14px; display: inline-flex;
@@ -48,7 +47,7 @@
   .chip button { border: none; background: none; padding: 0 2px; color: #14532d;
                  font-size: 15px; line-height: 1; }
   .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-             gap: 12px; margin-bottom: 16px; }
+             gap: 12px; margin: 16px 0; }
   .metric { background: var(--light); border-radius: 10px; padding: 14px 16px; }
   .metric .label { font-size: 13px; color: var(--gray); }
   .metric .value { font-size: 26px; font-weight: 600; margin-top: 4px; }
@@ -60,12 +59,12 @@
   .down { color: var(--red); font-weight: 600; }
   .sig { background: #fff7ed; }
   .status { padding: 10px 14px; border-radius: 8px; font-size: 14px;
-            margin-bottom: 16px; display: none; }
+            margin: 12px 0 0; display: none; }
   .status.info { display: block; background: #e8f0fb; color: #1d4e89; }
+  .status.ok { display: block; background: #e6f4ec; color: var(--green); }
   .status.error { display: block; background: #fdecec; color: var(--red); }
   .summary p { margin: 8px 0; line-height: 1.55; font-size: 15px; }
-  .summary h3 { font-size: 14px; color: var(--gray); margin: 14px 0 4px;
-                font-weight: 600; text-transform: none; }
+  .summary h3 { font-size: 14px; color: var(--gray); margin: 14px 0 4px; font-weight: 600; }
   .summary li { margin: 4px 0; line-height: 1.5; font-size: 15px; }
   .downloads { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
   a.btn { text-decoration: none; }
@@ -75,16 +74,33 @@
   .archive-item .links a { margin-left: 10px; }
   .period { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .hidden { display: none; }
-  h2 { font-size: 17px; margin: 0 0 10px; }
+  .form-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+              margin: 10px 0; font-size: 14px; }
+  .form-row label { min-width: 110px; color: var(--gray); font-size: 13px; }
+  .form-row input[type="text"], .form-row input[type="password"] { flex: 1; min-width: 220px; }
+  .check { display: flex; gap: 8px; align-items: center; font-size: 14px; margin: 10px 0; }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="topbar">
-    <div>
-      <h1>Портфель облигаций</h1>
-      <div class="muted">данные Мосбиржи (цены закрытия) · работает только на этом компьютере</div>
-    </div>
+  <div style="margin-bottom: 20px;">
+    <h1>Портфель облигаций</h1>
+    <div class="muted">данные Мосбиржи (цены закрытия) · работает только на этом компьютере</div>
+  </div>
+
+  <div class="card">
+    <h2>Добавить бумагу</h2>
+    <input id="search" placeholder="Название или ISIN: офз, магнит, RU000A…" autocomplete="off">
+    <div class="results" id="results"></div>
+  </div>
+
+  <div class="card">
+    <h2>Мой портфель <span class="muted" id="pfCount"></span></h2>
+    <div class="chips" id="chips"><span class="muted">пока пусто — найди бумагу выше и добавь</span></div>
+  </div>
+
+  <div class="card">
+    <h2>Анализ</h2>
     <div class="period">
       <select id="period">
         <option value="7" selected>Неделя</option>
@@ -96,24 +112,10 @@
       </span>
       <button class="primary" id="analyzeBtn" onclick="analyze()">Провести анализ</button>
     </div>
-  </div>
+    <div id="status" class="status"></div>
 
-  <div id="status" class="status"></div>
-
-  <div class="card">
-    <h2>Добавить бумагу</h2>
-    <input id="search" placeholder="Название или ISIN: офз, газпром, RU000A…" autocomplete="off">
-    <div class="results" id="results"></div>
-  </div>
-
-  <div class="card">
-    <h2>Мой портфель <span class="muted" id="pfCount"></span></h2>
-    <div class="chips" id="chips"><span class="muted">пока пусто — найди бумагу выше и добавь</span></div>
-  </div>
-
-  <div id="analysis" class="hidden">
-    <div class="metrics" id="metrics"></div>
-    <div class="card">
+    <div id="analysis" class="hidden">
+      <div class="metrics" id="metrics"></div>
       <h2>Бумаги за период <span class="muted" id="periodLabel"></span></h2>
       <table id="bondsTable">
         <thead><tr>
@@ -124,8 +126,46 @@
         <tbody></tbody>
       </table>
       <div class="muted" id="skipped" style="margin-top:8px"></div>
+      <div class="summary" id="summaryCard" style="margin-top:16px"></div>
     </div>
-    <div class="card summary" id="summaryCard"></div>
+  </div>
+
+  <div class="card">
+    <h2>Telegram и расписание</h2>
+    <div class="muted" style="margin-bottom:10px">
+      Создай бота у <b>@BotFather</b> (команда /newbot), вставь токен сюда,
+      напиши своему боту любое сообщение — и нажми «Определить chat ID».
+    </div>
+    <div class="form-row">
+      <label>Токен бота</label>
+      <input type="password" id="tgToken" placeholder="1234567890:AA…">
+    </div>
+    <div class="form-row">
+      <label>Chat ID</label>
+      <input type="text" id="tgChat" placeholder="например 123456789" style="max-width:200px">
+      <button onclick="detectChat()">Определить chat ID</button>
+      <button onclick="testTg()">Проверить связь</button>
+    </div>
+    <div class="check">
+      <input type="checkbox" id="tgAuto">
+      <label for="tgAuto" style="min-width:0;color:var(--navy)">отправлять отчёт в Telegram после каждого анализа</label>
+    </div>
+    <div class="check">
+      <input type="checkbox" id="schEnabled">
+      <label for="schEnabled" style="min-width:0;color:var(--navy)">присылать отчёт по расписанию:</label>
+      <select id="schWeekday">
+        <option value="1">понедельник</option><option value="2">вторник</option>
+        <option value="3">среда</option><option value="4">четверг</option>
+        <option value="5" selected>пятница</option><option value="6">суббота</option>
+        <option value="7">воскресенье</option>
+      </select>
+      <input type="time" id="schTime" value="18:00">
+    </div>
+    <div class="muted">Расписание работает через macOS (launchd): страницу держать открытой не нужно, но Mac должен быть включён.</div>
+    <div class="form-row" style="margin-top:12px">
+      <button class="primary" onclick="saveSettings()">Сохранить настройки</button>
+    </div>
+    <div id="tgStatus" class="status"></div>
   </div>
 
   <div class="card">
@@ -141,12 +181,18 @@
 const $ = id => document.getElementById(id);
 const fmt = (v, digits = 2) => v === null || v === undefined ? "—" : Number(v).toFixed(digits);
 const signCls = v => v > 0 ? "up" : v < 0 ? "down" : "";
-const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
-function setStatus(kind, text) {
-  const el = $("status");
+function setStatus(el, kind, text) {
   el.className = "status" + (kind ? " " + kind : "");
   el.textContent = text || "";
+}
+
+async function api(url, options) {
+  const resp = await fetch(url, options);
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data.detail || resp.statusText);
+  return data;
 }
 
 $("period").onchange = () =>
@@ -158,32 +204,33 @@ $("search").oninput = () => {
   const q = $("search").value.trim();
   if (q.length < 3) { $("results").innerHTML = ""; return; }
   searchTimer = setTimeout(async () => {
-    const found = await (await fetch("/api/search?q=" + encodeURIComponent(q))).json();
-    $("results").innerHTML = found.map(b =>
-      `<div onclick="addBond('${esc(b.secid)}')">
-         <span><b>${esc(b.shortname)}</b> · ${esc(b.name)}</span>
-         <span>${esc(b.secid)} · + добавить</span>
-       </div>`).join("") ||
-      `<div><span class="muted">ничего не нашлось</span></div>`;
+    const found = await api("/api/search?q=" + encodeURIComponent(q));
+    $("results").innerHTML = found.map(b => `
+      <div class="item" onclick="addBond('${esc(b.secid)}')">
+        <span><b>${esc(b.shortname)}</b> · ${esc(b.issuer)}<br>
+          <span class="muted">погашение ${esc(b.matdate || "—")} · купон ${fmt(b.coupon)}%
+            · цена ${fmt(b.price)} · листинг ${esc(b.listlevel ?? "—")} · ${esc(b.secid)}</span></span>
+        <span class="add">+ добавить</span>
+      </div>`).join("") ||
+      `<div class="item"><span class="muted">ничего не нашлось</span></div>`;
   }, 350);
 };
 
 async function addBond(secid) {
   $("results").innerHTML = ""; $("search").value = "";
-  renderPortfolio(await (await fetch("/api/portfolio", {
+  renderPortfolio(await api("/api/portfolio", {
     method: "POST", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({secid})})).json());
+    body: JSON.stringify({secid})}));
 }
 
 async function removeBond(secid) {
-  renderPortfolio(await (await fetch("/api/portfolio/" + secid,
-    {method: "DELETE"})).json());
+  renderPortfolio(await api("/api/portfolio/" + secid, {method: "DELETE"}));
 }
 
 function renderPortfolio(items) {
   $("pfCount").textContent = items.length ? "· " + items.length + " шт." : "";
   $("chips").innerHTML = items.length ? items.map(b =>
-    `<span class="chip"><b>${esc(b.shortname)}</b>
+    `<span class="chip" title="${esc(b.name)}"><b>${esc(b.shortname)}</b>
        <button title="убрать" onclick="removeBond('${esc(b.secid)}')">×</button></span>`
   ).join("") : `<span class="muted">пока пусто — найди бумагу выше и добавь</span>`;
 }
@@ -192,25 +239,27 @@ async function analyze() {
   const body = {};
   if ($("period").value === "custom") {
     if (!$("dateFrom").value || !$("dateTill").value)
-      return setStatus("error", "Укажи обе даты периода");
+      return setStatus($("status"), "error", "Укажи обе даты периода");
     body.date_from = $("dateFrom").value;
     body.date_till = $("dateTill").value;
   } else {
     body.days = Number($("period").value);
   }
   $("analyzeBtn").disabled = true;
-  setStatus("info", "Считаю: беру данные Мосбиржи, затем AI пишет резюме — обычно 15–40 секунд…");
+  setStatus($("status"), "info", "Считаю: беру данные Мосбиржи, затем AI пишет резюме — обычно 15–40 секунд…");
   try {
-    const resp = await fetch("/api/analyze", {
+    const data = await api("/api/analyze", {
       method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify(body)});
-    const data = await resp.json();
-    if (!resp.ok) throw new Error(data.detail || "неизвестная ошибка");
     renderAnalysis(data);
-    setStatus("", "");
+    if (data.telegram_sent === true)
+      setStatus($("status"), "ok", "Готово, отчёт отправлен в Telegram");
+    else if (data.telegram_sent === false)
+      setStatus($("status"), "error", "Отчёт готов, но Telegram не принял: " + data.telegram_error);
+    else setStatus($("status"), "", "");
     loadArchive();
   } catch (e) {
-    setStatus("error", "Не получилось: " + e.message);
+    setStatus($("status"), "error", "Не получилось: " + e.message);
   } finally {
     $("analyzeBtn").disabled = false;
   }
@@ -255,12 +304,26 @@ function renderAnalysis(d) {
     <div class="downloads">
       <a class="btn" href="${d.files[0]}"><button>Скачать PowerPoint</button></a>
       <a class="btn" href="${d.files[1]}"><button>Скачать Word</button></a>
+      <button onclick="sendToTg('${esc(d.id)}', this)">Отправить в Telegram</button>
     </div>
     <p class="muted">Аналитическая заметка, не инвестиционная рекомендация.</p>`;
 }
 
+async function sendToTg(id, btn) {
+  btn.disabled = true; btn.textContent = "Отправляю…";
+  try {
+    await api(`/api/reports/${id}/send`, {method: "POST"});
+    btn.textContent = "Отправлено ✓";
+  } catch (e) {
+    btn.textContent = "Отправить в Telegram";
+    alert("Не получилось: " + e.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 async function loadArchive() {
-  const items = await (await fetch("/api/reports")).json();
+  const items = await api("/api/reports");
   $("archive").innerHTML = items.length ? items.map(r => `
     <div class="archive-item">
       <span><b>${esc(r.created.replace("T", " "))}</b>
@@ -273,9 +336,69 @@ async function loadArchive() {
     : `<span class="muted">пока нет ни одного отчёта</span>`;
 }
 
+function readScheduleForm() {
+  const [hour, minute] = $("schTime").value.split(":").map(Number);
+  return {enabled: $("schEnabled").checked,
+          weekday: Number($("schWeekday").value),
+          hour: hour || 0, minute: minute || 0};
+}
+
+async function saveSettings() {
+  try {
+    const data = await api("/api/settings", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({
+        telegram: {token: $("tgToken").value.trim(),
+                   chat_id: $("tgChat").value.trim(),
+                   autosend: $("tgAuto").checked},
+        schedule: readScheduleForm()})});
+    setStatus($("tgStatus"), "ok", "Сохранено, " + data.schedule_status);
+  } catch (e) {
+    setStatus($("tgStatus"), "error", "Не сохранилось: " + e.message);
+  }
+}
+
+async function detectChat() {
+  if (!$("tgToken").value.trim())
+    return setStatus($("tgStatus"), "error", "Сначала вставь токен бота");
+  try {
+    const data = await api("/api/telegram/detect", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({token: $("tgToken").value.trim()})});
+    $("tgChat").value = data.chat_id;
+    setStatus($("tgStatus"), "ok", `Нашёл чат${data.name ? " с " + data.name : ""}: ${data.chat_id}. Не забудь сохранить.`);
+  } catch (e) {
+    setStatus($("tgStatus"), "error", e.message);
+  }
+}
+
+async function testTg() {
+  try {
+    await api("/api/telegram/test", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({token: $("tgToken").value.trim(),
+                            chat_id: $("tgChat").value.trim()})});
+    setStatus($("tgStatus"), "ok", "Сообщение ушло — проверь Telegram");
+  } catch (e) {
+    setStatus($("tgStatus"), "error", e.message);
+  }
+}
+
+async function loadSettings() {
+  const s = await api("/api/settings");
+  $("tgToken").value = s.telegram.token;
+  $("tgChat").value = s.telegram.chat_id;
+  $("tgAuto").checked = s.telegram.autosend;
+  $("schEnabled").checked = s.schedule.enabled;
+  $("schWeekday").value = String(s.schedule.weekday);
+  $("schTime").value = String(s.schedule.hour).padStart(2, "0") + ":" +
+                       String(s.schedule.minute).padStart(2, "0");
+}
+
 (async () => {
-  renderPortfolio(await (await fetch("/api/portfolio")).json());
+  renderPortfolio(await api("/api/portfolio"));
   loadArchive();
+  loadSettings();
 })();
 </script>
 </body>

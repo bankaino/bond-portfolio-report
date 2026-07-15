@@ -1,0 +1,15 @@
+# Secrets
+.env
+
+# Generated reports
+output/*
+!output/.gitkeep
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# OS
+.DS_Store

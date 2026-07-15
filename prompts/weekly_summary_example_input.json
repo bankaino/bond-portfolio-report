@@ -1,0 +1,27 @@
+{
+  "portfolio_avg_ytm_pct": 12.1,
+  "portfolio_avg_ytm_prev_week_pct": 11.8,
+  "portfolio_avg_ytm_change_pp": 0.3,
+  "portfolio_avg_duration_years": 2.4,
+  "bonds_total": 10,
+  "bonds_with_significant_move": 2,
+  "significant_move_threshold_pct": 1.5,
+  "top_gainers": [
+    {
+      "ticker": "AAA-01",
+      "issuer": "Alpha",
+      "price_change_pct": 2.1,
+      "ytm_change_pp": -0.8,
+      "rating": "A"
+    }
+  ],
+  "top_losers": [
+    {
+      "ticker": "CCC-03",
+      "issuer": "Gamma",
+      "price_change_pct": -2.4,
+      "ytm_change_pp": 1.1,
+      "rating": "BB"
+    }
+  ]
+}

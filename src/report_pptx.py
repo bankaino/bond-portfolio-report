@@ -1,7 +1,12 @@
-"""PowerPoint report: title, key metrics, top movers table, AI summary."""
+"""PowerPoint report: title, key metrics, top movers table + chart, AI summary."""
 
+import io
 from datetime import date
 
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.text import PP_ALIGN
@@ -146,6 +151,39 @@ def _movers_table_slide(prs, analytics: PortfolioAnalytics):
              "за неделю", 12, color=GRAY)
 
 
+def _movers_chart_png(analytics: PortfolioAnalytics) -> io.BytesIO:
+    """Horizontal bar chart of weekly price changes, sorted, movers highlighted."""
+    bonds = analytics.bonds.sort_values("price_change_pct")
+    changes = bonds["price_change_pct"]
+    colors = ["#B02E2E" if v < 0 else "#1E7A46" for v in changes]
+
+    fig, ax = plt.subplots(figsize=(11, 5.2), dpi=150)
+    ax.barh(bonds["ticker"], changes, color=colors, height=0.65)
+    for sign in (1, -1):
+        ax.axvline(sign * 1.5, color="#5A6472", linestyle="--", linewidth=0.8)
+    ax.axvline(0, color="#1F3B63", linewidth=1)
+    ax.set_xlabel("Изменение цены за неделю, %", fontsize=10, color="#1F3B63")
+    ax.tick_params(labelsize=9, colors="#1F3B63")
+    for spine in ("top", "right"):
+        ax.spines[spine].set_visible(False)
+    fig.tight_layout()
+
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png")
+    plt.close(fig)
+    buf.seek(0)
+    return buf
+
+
+def _chart_slide(prs, analytics: PortfolioAnalytics):
+    slide = _add_slide(prs)
+    _slide_header(slide, "Изменение цен по портфелю")
+    slide.shapes.add_picture(_movers_chart_png(analytics),
+                             Inches(0.9), Inches(1.4), width=Inches(11.5))
+    _textbox(slide, Inches(0.9), Inches(6.9), Inches(11.5), Inches(0.4),
+             "Пунктир — порог существенного движения ±1.5%", 11, color=GRAY)
+
+
 def _bullet(tf, text, size=14, color=NAVY, bold=False, first=False):
     p = tf.paragraphs[0] if first else tf.add_paragraph()
     run = p.add_run()
@@ -188,6 +226,7 @@ def build_pptx_report(analytics: PortfolioAnalytics, summary: AISummary,
     _title_slide(prs, analytics)
     _metrics_slide(prs, analytics)
     _movers_table_slide(prs, analytics)
+    _chart_slide(prs, analytics)
     _summary_slide(prs, summary)
 
     prs.save(out_path)

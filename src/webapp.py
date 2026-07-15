@@ -1,11 +1,13 @@
 """Local web app: pick MOEX bonds into a portfolio, run the analysis pipeline,
-browse the archive of generated reports.
+browse the archive, configure Telegram delivery and a weekly schedule.
 
 Run: .venv/bin/python -m uvicorn webapp:app --app-dir src --port 8321
 """
 
 import datetime as dt
 import json
+import os
+import plistlib
 import re
 import subprocess
 from pathlib import Path
@@ -15,31 +17,27 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from ai_summary import generate_summary
-from analytics import build_portfolio_analytics
-from config import DATA_DIR, OUTPUT_DIR, load_settings
-from moex import bond_details, load_moex_portfolio, search_bonds
-from report_docx import build_docx_report
-from report_pptx import build_pptx_report
+from config import OUTPUT_DIR, PROJECT_ROOT
+from moex import bond_details, search_bonds
+from report_pipeline import (
+    REPORTS_DIR,
+    AnalysisError,
+    read_portfolio,
+    read_settings,
+    run_analysis,
+    write_portfolio,
+    write_settings,
+)
+from telegram_bot import TelegramError, detect_chat_id, send_report, send_test
 
-PORTFOLIO_FILE = DATA_DIR / "portfolio.json"
-REPORTS_DIR = OUTPUT_DIR / "reports"
 REPORT_ID_RE = re.compile(r"^\d{4}-\d{2}-\d{2}_\d{6}$")
 REPORT_FILES = {"report.pptx", "report.docx"}
 MAX_PERIOD_DAYS = 366
 
+PLIST_LABEL = "com.bond-report.weekly"
+PLIST_PATH = Path.home() / "Library" / "LaunchAgents" / f"{PLIST_LABEL}.plist"
+
 app = FastAPI(title="Bond portfolio report")
-
-
-def read_portfolio() -> list[dict]:
-    if PORTFOLIO_FILE.exists():
-        return json.loads(PORTFOLIO_FILE.read_text())
-    return []
-
-
-def write_portfolio(items: list[dict]) -> None:
-    PORTFOLIO_FILE.write_text(
-        json.dumps(items, ensure_ascii=False, indent=2))
 
 
 @app.get("/api/search")
@@ -94,65 +92,25 @@ def _resolve_period(req: AnalyzeRequest) -> tuple[dt.date, dt.date]:
     return date_from, till
 
 
-def _bonds_records(analytics) -> list[dict]:
-    cols = ["ticker", "issuer", "rating", "price", "price_change_pct",
-            "ytm", "ytm_change_pp", "is_significant"]
-    return json.loads(analytics.bonds[cols].to_json(orient="records",
-                                                    force_ascii=False))
-
-
 @app.post("/api/analyze")
 def api_analyze(req: AnalyzeRequest):
-    portfolio = read_portfolio()
-    if not portfolio:
-        raise HTTPException(400, "Портфель пуст — добавьте хотя бы одну бумагу")
     date_from, date_till = _resolve_period(req)
-
-    settings = load_settings()
-    current, previous, skipped = load_moex_portfolio(
-        [b["secid"] for b in portfolio], date_from, date_till)
-    if len(current) == 0:
-        raise HTTPException(
-            502, "Мосбиржа не вернула данных ни по одной бумаге за этот период")
-
-    analytics = build_portfolio_analytics(current, previous)
     try:
-        summary = generate_summary(analytics.to_prompt_dict(), settings)
+        result = run_analysis(read_portfolio(), date_from, date_till)
+    except AnalysisError as e:
+        raise HTTPException(400, str(e))
     except RuntimeError as e:
         raise HTTPException(502, str(e))
 
-    stamp = dt.datetime.now().strftime("%Y-%m-%d_%H%M%S")
-    report_dir = REPORTS_DIR / stamp
-    report_dir.mkdir(parents=True, exist_ok=True)
-    build_pptx_report(analytics, summary, report_dir / "report.pptx")
-    build_docx_report(analytics, summary, report_dir / "report.docx")
-
-    result = {
-        "id": stamp,
-        "created": dt.datetime.now().isoformat(timespec="seconds"),
-        "date_from": current["trade_date"].min()
-        if "trade_date" in current else str(date_from),
-        "date_till": current["trade_date"].max()
-        if "trade_date" in current else str(date_till),
-        "compare_from": str(previous["trade_date"].max()),
-        "avg_ytm": analytics.avg_ytm,
-        "avg_ytm_change_pp": analytics.avg_ytm_change_pp,
-        "avg_duration": analytics.avg_duration,
-        "bonds_total": len(analytics.bonds),
-        "significant_count": analytics.significant_count,
-        "bonds": _bonds_records(analytics),
-        "summary": {
-            "week_summary": summary.week_summary,
-            "key_movers": summary.key_movers,
-            "risks": summary.risks,
-            "recommendation": summary.recommendation,
-        },
-        "skipped": skipped,
-        "files": [f"/api/reports/{stamp}/report.pptx",
-                  f"/api/reports/{stamp}/report.docx"],
-    }
-    (report_dir / "result.json").write_text(
-        json.dumps(result, ensure_ascii=False, indent=2))
+    telegram = read_settings()["telegram"]
+    if telegram["autosend"] and telegram["token"] and telegram["chat_id"]:
+        try:
+            send_report(telegram["token"], telegram["chat_id"], result,
+                        REPORTS_DIR / result["id"])
+            result["telegram_sent"] = True
+        except TelegramError as e:
+            result["telegram_sent"] = False
+            result["telegram_error"] = str(e)
     return result
 
 
@@ -183,6 +141,117 @@ def api_report_file(report_id: str, filename: str):
     if not path.exists():
         raise HTTPException(404, "Нет такого файла")
     return FileResponse(path, filename=f"bond_report_{report_id}{path.suffix}")
+
+
+@app.post("/api/reports/{report_id}/send")
+def api_report_send(report_id: str):
+    if not REPORT_ID_RE.match(report_id):
+        raise HTTPException(404, "Нет такого отчёта")
+    result_file = REPORTS_DIR / report_id / "result.json"
+    if not result_file.exists():
+        raise HTTPException(404, "Нет такого отчёта")
+    telegram = read_settings()["telegram"]
+    if not (telegram["token"] and telegram["chat_id"]):
+        raise HTTPException(400, "Сначала настрой Telegram в разделе настроек")
+    try:
+        send_report(telegram["token"], telegram["chat_id"],
+                    json.loads(result_file.read_text()),
+                    REPORTS_DIR / report_id)
+    except TelegramError as e:
+        raise HTTPException(502, f"Telegram: {e}")
+    return {"ok": True}
+
+
+class TelegramSettings(BaseModel):
+    token: str = ""
+    chat_id: str = ""
+    autosend: bool = False
+
+
+class ScheduleSettings(BaseModel):
+    enabled: bool = False
+    weekday: int = 5
+    hour: int = 18
+    minute: int = 0
+
+
+class Settings(BaseModel):
+    telegram: TelegramSettings
+    schedule: ScheduleSettings
+
+
+def _apply_schedule(schedule: ScheduleSettings) -> str:
+    """Sync the macOS launchd agent with the schedule settings. The agent runs
+    send_report.py directly, so it works even when this server is stopped."""
+    subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{PLIST_LABEL}"],
+                   capture_output=True)
+    if not schedule.enabled:
+        PLIST_PATH.unlink(missing_ok=True)
+        return "расписание выключено"
+
+    plist = {
+        "Label": PLIST_LABEL,
+        "ProgramArguments": [
+            str(PROJECT_ROOT / ".venv" / "bin" / "python"),
+            str(PROJECT_ROOT / "src" / "send_report.py"),
+        ],
+        "WorkingDirectory": str(PROJECT_ROOT),
+        "StartCalendarInterval": {
+            "Weekday": schedule.weekday % 7,  # launchd: 0/7 = Sunday
+            "Hour": schedule.hour,
+            "Minute": schedule.minute,
+        },
+        "StandardOutPath": str(OUTPUT_DIR / "schedule.log"),
+        "StandardErrorPath": str(OUTPUT_DIR / "schedule.log"),
+    }
+    PLIST_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with open(PLIST_PATH, "wb") as f:
+        plistlib.dump(plist, f)
+    loaded = subprocess.run(
+        ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(PLIST_PATH)],
+        capture_output=True, text=True)
+    if loaded.returncode != 0:
+        raise HTTPException(
+            500, f"Не удалось включить расписание: {loaded.stderr.strip()}")
+    return "расписание включено"
+
+
+@app.get("/api/settings")
+def api_settings():
+    return read_settings()
+
+
+@app.post("/api/settings")
+def api_settings_save(settings: Settings):
+    status = _apply_schedule(settings.schedule)
+    write_settings(settings.model_dump())
+    return {"ok": True, "schedule_status": status}
+
+
+class TokenBody(BaseModel):
+    token: str
+
+
+@app.post("/api/telegram/detect")
+def api_telegram_detect(body: TokenBody):
+    try:
+        return detect_chat_id(body.token.strip())
+    except TelegramError as e:
+        raise HTTPException(400, str(e))
+
+
+class TestBody(BaseModel):
+    token: str
+    chat_id: str
+
+
+@app.post("/api/telegram/test")
+def api_telegram_test(body: TestBody):
+    try:
+        send_test(body.token.strip(), body.chat_id.strip())
+    except TelegramError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True}
 
 
 @app.post("/api/open-folder")

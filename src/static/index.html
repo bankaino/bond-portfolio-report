@@ -307,6 +307,9 @@ function renderAnalysis(d) {
       <a class="btn" href="${d.files[2]}"><button>Скачать Excel</button></a>
       <button onclick="sendToTg('${esc(d.id)}', this)">Отправить в Telegram</button>
     </div>
+    ${d.verification ? `<p class="muted">Проверка цифр AI-контролёром: ${
+      d.verification.ok ? "пройдена ✓" : "остались замечания: " + esc(d.verification.issues.join("; "))
+    }${d.verification.regenerated ? " (первая версия резюме была исправлена)" : ""}</p>` : ""}
     <p class="muted">Аналитическая заметка, не инвестиционная рекомендация.</p>`;
 }
 

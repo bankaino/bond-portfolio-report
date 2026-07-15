@@ -9,7 +9,7 @@ import json
 
 import requests
 
-from ai_summary import generate_summary
+from ai_summary import generate_verified_summary
 from analytics import build_portfolio_analytics
 from config import DATA_DIR, OUTPUT_DIR, load_settings
 from moex import load_moex_portfolio
@@ -80,7 +80,8 @@ def run_analysis(portfolio: list[dict], date_from: dt.date,
             "Мосбиржа не вернула данных ни по одной бумаге за этот период")
 
     analytics = build_portfolio_analytics(current, previous)
-    summary = generate_summary(analytics.to_prompt_dict(), settings)
+    summary, verification = generate_verified_summary(
+        analytics.to_prompt_dict(), settings)
 
     stamp = dt.datetime.now().strftime("%Y-%m-%d_%H%M%S")
     report_dir = REPORTS_DIR / stamp
@@ -106,6 +107,7 @@ def run_analysis(portfolio: list[dict], date_from: dt.date,
             "risks": summary.risks,
             "recommendation": summary.recommendation,
         },
+        "verification": verification,
         "skipped": skipped,
         "files": [f"/api/reports/{stamp}/report.pptx",
                   f"/api/reports/{stamp}/report.docx",

@@ -7,6 +7,8 @@ level instead ("Листинг 1..3").
 """
 
 import datetime as dt
+import threading
+import time
 
 import pandas as pd
 import requests
@@ -15,14 +17,23 @@ ISS = "https://iss.moex.com/iss"
 TIMEOUT = 20
 # extra look-back so an illiquid bond still finds a traded day near the boundary
 HISTORY_BUFFER_DAYS = 14
+BOARD_CACHE_TTL_S = 3600
 
-_session = requests.Session()
-_session.headers["User-Agent"] = "bond-portfolio-report (pet project)"
+_board_cache: dict = {"ts": 0.0, "by_secid": {}}
+
+# requests.Session is not thread-safe; the web server calls this module from
+# several worker threads at once, so each thread gets its own session
+_local = threading.local()
 
 
 def _get(path: str, **params) -> dict:
+    session = getattr(_local, "session", None)
+    if session is None:
+        session = requests.Session()
+        session.headers["User-Agent"] = "bond-portfolio-report (pet project)"
+        _local.session = session
     params["iss.meta"] = "off"
-    response = _session.get(f"{ISS}{path}.json", params=params, timeout=TIMEOUT)
+    response = session.get(f"{ISS}{path}.json", params=params, timeout=TIMEOUT)
     response.raise_for_status()
     return response.json()
 
@@ -32,15 +43,46 @@ def _rows(block: dict) -> list[dict]:
     return [dict(zip(cols, row)) for row in block["data"]]
 
 
+def _board_snapshot() -> dict:
+    """secid -> latest board row (maturity, coupon, price) for the whole bond
+    market; one bulk request, cached for an hour. Lets search results show
+    enough details to tell one issue of the same issuer from another."""
+    if time.time() - _board_cache["ts"] > BOARD_CACHE_TTL_S:
+        data = _get(
+            "/engines/stock/markets/bonds/securities",
+            **{"iss.only": "securities",
+               "securities.columns": "SECID,BOARDID,MATDATE,COUPONPERCENT,"
+                                     "PREVPRICE,LISTLEVEL"},
+        )
+        by_secid: dict = {}
+        for r in _rows(data["securities"]):
+            if r["secid"] not in by_secid or r["boardid"].startswith("TQ"):
+                by_secid[r["secid"]] = r
+        _board_cache.update(ts=time.time(), by_secid=by_secid)
+    return _board_cache["by_secid"]
+
+
 def search_bonds(query: str, limit: int = 10) -> list[dict]:
-    """Search traded bonds by name/ISIN; returns secid, shortname, name."""
+    """Search traded bonds by name/ISIN, with issue details for disambiguation."""
     data = _get("/securities", q=query,
-                **{"securities.columns": "secid,shortname,name,group,is_traded"})
-    found = [
-        {"secid": r["secid"], "shortname": r["shortname"], "name": r["name"]}
-        for r in _rows(data["securities"])
-        if r["group"] == "stock_bonds" and r["is_traded"]
-    ]
+                **{"securities.columns":
+                   "secid,shortname,name,group,is_traded,emitent_title"})
+    board = _board_snapshot()
+    found = []
+    for r in _rows(data["securities"]):
+        if r["group"] != "stock_bonds" or not r["is_traded"]:
+            continue
+        snap = board.get(r["secid"], {})
+        found.append({
+            "secid": r["secid"],
+            "shortname": r["shortname"],
+            "name": r["name"],
+            "issuer": r.get("emitent_title") or r["name"],
+            "matdate": snap.get("matdate"),
+            "coupon": snap.get("couponpercent"),
+            "price": snap.get("prevprice"),
+            "listlevel": snap.get("listlevel"),
+        })
     return found[:limit]
 
 

@@ -20,7 +20,9 @@ from openai import OpenAI, RateLimitError
 from config import PROJECT_ROOT, Settings
 
 PROMPTS_DIR = PROJECT_ROOT / "prompts"
-MAX_ATTEMPTS = 4
+# per-model attempts are low because unavailable free models are handled by
+# falling back to the next model in settings.fallback_models
+MAX_ATTEMPTS = 2
 DEFAULT_RETRY_DELAY_S = 30
 TRANSIENT_RETRY_DELAY_S = 5
 
@@ -121,26 +123,39 @@ def _retry_delay(error: Exception) -> int:
         return DEFAULT_RETRY_DELAY_S
 
 
-def _with_retries(request_fn, settings: Settings):
+def _with_retries(request_fn, model: str):
     for attempt in range(1, MAX_ATTEMPTS + 1):
         try:
             return request_fn()
         except (RateLimitError, TransientLLMError) as e:
             if attempt == MAX_ATTEMPTS:
-                raise RuntimeError(
-                    f"Модель {settings.model} перегружена, попробуйте позже "
-                    "или смените LLM_MODEL в .env"
-                ) from e
+                raise RuntimeError(f"Модель {model} перегружена") from e
             delay = _retry_delay(e)
-            print(f"    модель занята, повтор через {delay} c "
+            print(f"    {model} занята, повтор через {delay} c "
                   f"(попытка {attempt}/{MAX_ATTEMPTS})...")
             time.sleep(delay)
 
 
-def _complete(client: OpenAI, settings: Settings, schema: dict,
+def _try_models(request_fn, settings: Settings):
+    """Run the request against the main model, falling back down the chain
+    when a free-tier model is exhausted upstream."""
+    last_error = None
+    for model in (settings.model, *settings.fallback_models):
+        try:
+            return _with_retries(lambda: request_fn(model), model)
+        except RuntimeError as e:
+            print(f"    модель {model} недоступна, пробую следующую...")
+            last_error = e
+    raise RuntimeError(
+        "Все модели сейчас перегружены, попробуйте через пару минут "
+        "(или задайте другие в LLM_MODEL/LLM_FALLBACK_MODELS в .env)"
+    ) from last_error
+
+
+def _complete(client: OpenAI, model: str, schema: dict,
               messages: list[dict]) -> str:
     response = client.chat.completions.create(
-        model=settings.model,
+        model=model,
         temperature=0.3,
         response_format={"type": "json_schema", "json_schema": schema},
         messages=messages,
@@ -151,7 +166,7 @@ def _complete(client: OpenAI, settings: Settings, schema: dict,
     return response.choices[0].message.content
 
 
-def _request_summary(client: OpenAI, payload: dict, settings: Settings,
+def _request_summary(client: OpenAI, payload: dict, model: str,
                      corrections: list[str] | None = None) -> AISummary:
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
@@ -169,14 +184,14 @@ def _request_summary(client: OpenAI, payload: dict, settings: Settings,
                          "переданных цифр.",
         })
     return AISummary.from_json(
-        _complete(client, settings, RESPONSE_SCHEMA, messages))
+        _complete(client, model, RESPONSE_SCHEMA, messages))
 
 
 def _request_verification(client: OpenAI, payload: dict, summary: AISummary,
-                          settings: Settings) -> dict:
+                          model: str) -> dict:
     content = json.dumps({"analytics": payload, "summary": asdict(summary)},
                          ensure_ascii=False)
-    raw = _complete(client, settings, VERIFICATION_SCHEMA, [
+    raw = _complete(client, model, VERIFICATION_SCHEMA, [
         {"role": "system", "content": VERIFICATION_PROMPT},
         {"role": "user", "content": content},
     ])
@@ -187,8 +202,8 @@ def _request_verification(client: OpenAI, payload: dict, summary: AISummary,
 def generate_summary(analytics_payload: dict, settings: Settings) -> AISummary:
     """Single-pass summary (used by the CSV demo pipeline)."""
     client = OpenAI(api_key=settings.api_key, base_url=settings.base_url)
-    return _with_retries(
-        lambda: _request_summary(client, analytics_payload, settings), settings)
+    return _try_models(
+        lambda m: _request_summary(client, analytics_payload, m), settings)
 
 
 def generate_verified_summary(
@@ -203,21 +218,21 @@ def generate_verified_summary(
     """
     client = OpenAI(api_key=settings.api_key, base_url=settings.base_url)
 
-    summary = _with_retries(
-        lambda: _request_summary(client, analytics_payload, settings), settings)
-    verification = _with_retries(
-        lambda: _request_verification(client, analytics_payload, summary,
-                                      settings), settings)
+    summary = _try_models(
+        lambda m: _request_summary(client, analytics_payload, m), settings)
+    verification = _try_models(
+        lambda m: _request_verification(client, analytics_payload, summary, m),
+        settings)
 
     regenerated = False
     if not verification["ok"] and verification["issues"]:
         regenerated = True
-        summary = _with_retries(
-            lambda: _request_summary(client, analytics_payload, settings,
-                                     corrections=verification["issues"]),
+        summary = _try_models(
+            lambda m: _request_summary(client, analytics_payload, m,
+                                       corrections=verification["issues"]),
             settings)
-        verification = _with_retries(
-            lambda: _request_verification(client, analytics_payload, summary,
-                                          settings), settings)
+        verification = _try_models(
+            lambda m: _request_verification(client, analytics_payload,
+                                            summary, m), settings)
 
     return summary, {**verification, "regenerated": regenerated}

@@ -1,0 +1,19 @@
+ticker,issuer,coupon_rate,maturity_date,ytm,duration,price,rating,week_price_change_pct
+NWL-B03,Nordwind Logistics,11.2,2027-09-14,9.8,1.9,97.23,A,-0.5
+KVE-B01,Kvantum Energo,9.8,2028-03-22,9.99,0.92,88.39,AA-,-0.51
+SMT-B02,Sibir Metall Trade,13.5,2026-12-05,14.18,1.68,97.4,BBB,0.16
+ARK-B05,Arktika Shipping,14.1,2027-05-30,13.96,1.42,98.17,BB+,0.82
+BLT-B01,Baltic Retail Group,12.4,2026-08-19,13.31,4.03,100.56,BBB-,0.41
+VST-B04,Vostok Telecom,10.3,2029-01-15,12.12,3.27,95.83,A+,0.65
+URL-B02,Uralsk Chemicals,12.9,2027-11-08,12.56,1.12,90.65,BBB,-0.48
+GRD-B01,Gradstroy Development,15.2,2026-10-27,15.18,1.64,92.84,BB,-0.42
+PLM-B03,Polymer Plastics,11.7,2028-06-11,13.12,1.45,89.74,A-,-0.22
+AGH-B02,AgroHolding Yug,13.0,2027-04-03,14.87,3.9,97.95,BBB-,-0.49
+MDS-B01,MedServis Group,10.9,2028-09-25,13.17,4.31,90.38,A,-0.33
+TRN-B06,TransNeft Logistika,9.2,2029-07-18,8.76,1.79,94.34,AA,0.11
+FIN-B02,Finansovy Alliance,12.1,2026-11-30,11.48,4.79,93.39,BBB+,0.02
+STK-B01,StankoMash Zavod,14.6,2027-02-14,16.27,2.49,97.04,BB+,-0.79
+ECO-B03,EcoPack Solutions,11.4,2028-12-09,13.34,0.85,102.54,A-,0.4
+ZRN-B02,Zerno Trade House,13.8,2027-07-21,12.75,2.54,97.26,BB,-0.08
+ITG-B01,IT-Grad Soft,10.6,2029-04-06,9.81,4.45,95.01,A,0.67
+DVR-B04,Dalnevostok Rybprom,14.9,2026-09-12,16.45,2.96,89.45,BB-,0.5

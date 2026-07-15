@@ -6,11 +6,15 @@ No free-form text is ever parsed.
 """
 
 import json
+import time
 from dataclasses import dataclass
 
-from openai import OpenAI
+from openai import OpenAI, RateLimitError
 
 from config import Settings
+
+MAX_ATTEMPTS = 4
+DEFAULT_RETRY_DELAY_S = 30
 
 SYSTEM_PROMPT = """\
 Ты — ассистент аналитика по облигациям. Твоя задача — кратко и по делу
@@ -120,10 +124,36 @@ class AISummary:
                       ("week_summary", "key_movers", "risks", "recommendation")})
 
 
+def _retry_delay(error: RateLimitError) -> int:
+    """Free-tier models get rate-limited upstream; honor Retry-After if present."""
+    try:
+        raw = error.body["metadata"]["retry_after_seconds"]
+        return max(int(raw), 1)
+    except (TypeError, KeyError, ValueError):
+        return DEFAULT_RETRY_DELAY_S
+
+
 def generate_summary(analytics_payload: dict, settings: Settings) -> AISummary:
     """Ask the LLM to summarize pre-computed analytics; returns validated JSON."""
     client = OpenAI(api_key=settings.api_key, base_url=settings.base_url)
 
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        try:
+            return _request_summary(client, analytics_payload, settings)
+        except RateLimitError as e:
+            if attempt == MAX_ATTEMPTS:
+                raise RuntimeError(
+                    f"Модель {settings.model} перегружена, попробуйте позже "
+                    "или смените LLM_MODEL в .env"
+                ) from e
+            delay = _retry_delay(e)
+            print(f"    модель занята, повтор через {delay} c "
+                  f"(попытка {attempt}/{MAX_ATTEMPTS})...")
+            time.sleep(delay)
+
+
+def _request_summary(client: OpenAI, analytics_payload: dict,
+                     settings: Settings) -> AISummary:
     response = client.chat.completions.create(
         model=settings.model,
         temperature=0.3,

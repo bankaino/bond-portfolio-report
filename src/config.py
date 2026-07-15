@@ -34,5 +34,5 @@ def load_settings() -> Settings:
     return Settings(
         api_key=api_key,
         base_url=os.getenv("LLM_BASE_URL", "https://openrouter.ai/api/v1"),
-        model=os.getenv("LLM_MODEL", "qwen/qwen3-next-80b-a3b-instruct:free"),
+        model=os.getenv("LLM_MODEL", "nvidia/nemotron-3-super-120b-a12b:free"),
     )
